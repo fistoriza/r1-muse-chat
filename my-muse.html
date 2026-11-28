@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Install My Muse</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #0b0b12; color: #f2f2f7; font-family: -apple-system, sans-serif; min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 16px; text-align: center; }
+h1 { font-size: 26px; margin-bottom: 8px; }
+p { font-size: 14px; color: rgba(242,242,247,0.65); margin-bottom: 22px; max-width: 340px; line-height: 1.5; }
+#qr { background: #fff; padding: 14px; border-radius: 14px; margin-bottom: 14px; }
+#qr canvas, #qr img { display: block; }
+.note { font-size: 12px; color: rgba(242,242,247,0.45); max-width: 340px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<h1>My Muse</h1>
+<p>Scan with your r1. It opens <b>muse.ai</b> &mdash; sign in with your Meta account. No API key needed.</p>
+<div id="qr"></div>
+<div class="note">On the r1, open the card called <b>My Muse</b> (light blue), not "Muse Chat".</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+  new QRCode(document.getElementById('qr'), {
+    text: JSON.stringify({ title: 'My Muse', url: 'https://muse.ai', description: 'Your Muse, signed in with your Meta account', iconUrl: '', themeColor: '#4FD1FF' }),
+    width: 280, height: 280, colorDark: '#0b0b12', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M
+  });
+</script>
+</body>
+</html>
