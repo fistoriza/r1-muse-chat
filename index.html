@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=240, initial-scale=1.0, user-scalable=no">
+<title>Muse Chat</title>
+<style>
+:root {
+  --bg: #0b0b12;
+  --panel: #15151f;
+  --line: rgba(255,255,255,0.10);
+  --text: #f2f2f7;
+  --dim: rgba(242,242,247,0.55);
+  --faint: rgba(242,242,247,0.32);
+  --accent: #8b7bff;
+  --accent-2: #4fd1ff;
+  --accent-dim: rgba(139,123,255,0.18);
+  --warn: #ff8a65;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  width: 240px; height: 282px; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-user-select: none; user-select: none;
+}
+button { font: inherit; color: inherit; background: none; border: 0; }
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+.screen.on { display: flex; }
+
+/* ── Header ── */
+#hdr {
+  height: 30px; flex: 0 0 30px; display: flex; align-items: center;
+  padding: 0 8px 0 10px; gap: 6px; border-bottom: 1px solid var(--line);
+}
+#brand { font-size: 11px; font-weight: 700; letter-spacing: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+#pill {
+  margin-left: auto; font-size: 9px; font-weight: 700; letter-spacing: 1px;
+  padding: 3px 7px; border-radius: 9px; background: rgba(255,255,255,0.07); color: var(--dim);
+}
+#pill.LISTENING { background: rgba(79,209,255,0.22); color: #9fe6ff; }
+#pill.THINKING  { background: var(--accent-dim); color: #c3baff; }
+#pill.SPEAKING  { background: rgba(139,123,255,0.32); color: #fff; }
+#pill.ERROR     { background: rgba(255,138,101,0.2); color: var(--warn); }
+#menuBtn { width: 24px; height: 24px; border-radius: 6px; font-size: 15px; line-height: 24px; color: var(--dim); }
+#menuBtn:active { background: rgba(255,255,255,0.08); }
+
+/* ── Chat log ── */
+#log { flex: 1; overflow-y: auto; padding: 8px 8px 4px; scroll-behavior: smooth; }
+#log::-webkit-scrollbar { width: 0; }
+.msg { font-size: 13px; line-height: 1.38; padding: 6px 9px; border-radius: 11px;
+  margin-bottom: 6px; max-width: 92%; word-wrap: break-word; white-space: pre-wrap;
+  -webkit-user-select: text; user-select: text; }
+.msg.user { margin-left: auto; background: var(--accent-dim); color: #e4e0ff; border-bottom-right-radius: 4px; }
+.msg.muse { background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.err  { background: rgba(255,138,101,0.12); color: var(--warn); font-size: 12px; }
+.msg b { color: #c9c1ff; }
+.dots span { display: inline-block; width: 5px; height: 5px; margin-right: 3px; border-radius: 50%;
+  background: var(--accent); animation: blink 1.2s infinite; }
+.dots span:nth-child(2) { animation-delay: .2s; } .dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%,80%,100% { opacity: .2; transform: scale(.75); } 40% { opacity: 1; transform: scale(1); } }
+
+#welcome { margin: auto; text-align: center; padding: 10px 14px; }
+#orb { width: 58px; height: 58px; margin: 0 auto 12px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0%, var(--accent-2) 18%, var(--accent) 55%, #2a1f7a 100%);
+  box-shadow: 0 0 22px rgba(139,123,255,0.45); transition: transform .3s ease; }
+body.listening #orb { transform: scale(1.12); box-shadow: 0 0 30px rgba(79,209,255,0.7); }
+#welcome h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+#welcome p { font-size: 11px; color: var(--dim); line-height: 1.45; }
+
+/* ── Footer ── */
+#ftr { height: 30px; flex: 0 0 30px; display: flex; align-items: center; padding: 0 6px 0 10px;
+  border-top: 1px solid var(--line); gap: 6px; }
+#hint { font-size: 10px; color: var(--faint); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hint em { font-style: normal; color: var(--accent); }
+#typeBtn { height: 22px; padding: 0 9px; border-radius: 11px; font-size: 10px; font-weight: 600;
+  background: rgba(255,255,255,0.08); color: var(--text); }
+#typeBtn:active { background: var(--accent-dim); }
+#listenBar { position: absolute; left: 0; right: 0; bottom: 30px; height: 2px; opacity: 0;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent));
+  background-size: 200% 100%; transition: opacity .2s; }
+body.listening #listenBar { opacity: 1; animation: slide 1s linear infinite; }
+@keyframes slide { to { background-position: -200% 0; } }
+
+/* ── Overlays ── */
+.overlay { position: absolute; inset: 0; background: var(--bg); display: none; flex-direction: column;
+  padding: 10px; z-index: 50; }
+.overlay.on { display: flex; }
+.ovTitle { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--dim); margin-bottom: 8px; }
+textarea, input[type=text] {
+  width: 100%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 8px; color: var(--text); font: inherit; font-size: 13px; padding: 8px; outline: none;
+  -webkit-user-select: text; user-select: text;
+}
+textarea:focus, input:focus { border-color: var(--accent); }
+textarea { flex: 1; resize: none; line-height: 1.4; }
+.row { display: flex; gap: 6px; margin-top: 8px; }
+.btn { flex: 1; height: 30px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  background: rgba(255,255,255,0.08); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn:active { opacity: .75; }
+
+/* menu */
+#menuList { flex: 1; overflow-y: auto; }
+.item { display: flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 8px;
+  font-size: 13px; margin-bottom: 3px; background: rgba(255,255,255,0.04); }
+.item.sel { background: var(--accent-dim); box-shadow: inset 2px 0 0 var(--accent); }
+.item .val { margin-left: auto; font-size: 11px; color: var(--dim); }
+.item.danger { color: var(--warn); }
+
+/* setup */
+#setup { padding: 14px 12px; }
+#setup h1 { font-size: 16px; font-weight: 700; margin: 4px 0 6px; }
+#setup p { font-size: 11px; color: var(--dim); line-height: 1.45; margin-bottom: 10px; }
+#setup p b { color: var(--text); font-weight: 600; }
+#keyIn { font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+#setupMsg { font-size: 11px; color: var(--warn); min-height: 15px; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<!-- ───────── Chat screen ───────── -->
+<div id="chat" class="screen">
+  <div id="hdr">
+    <div id="brand">MUSE</div>
+    <div id="pill">READY</div>
+    <button id="menuBtn" aria-label="Menu">⋯</button>
+  </div>
+  <div id="log">
+    <div id="welcome">
+      <div id="orb"></div>
+      <h2>Ask Muse anything</h2>
+      <p>Hold the side button and speak,<br>or tap <b>Type</b> to write.</p>
+    </div>
+  </div>
+  <div id="listenBar"></div>
+  <div id="ftr">
+    <div id="hint">Hold <em>◉</em> to talk · click for menu</div>
+    <button id="typeBtn">Type</button>
+  </div>
+</div>
+
+<!-- ───────── Setup screen ───────── -->
+<div id="setup" class="screen">
+  <div id="orb2" style="width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0%,#4fd1ff 18%,#8b7bff 55%,#2a1f7a 100%);"></div>
+  <h1>Muse Chat</h1>
+  <p>Paste or type your <b>OpenRouter API key</b>. It is stored encrypted on this r1 only.<br>Get one at <b>openrouter.ai/keys</b></p>
+  <input id="keyIn" type="text" placeholder="sk-or-v1-…" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div id="setupMsg"></div>
+  <div class="row"><button id="saveKey" class="btn primary">Save key</button></div>
+</div>
+
+<!-- ───────── Compose overlay ───────── -->
+<div id="compose" class="overlay">
+  <div class="ovTitle">MESSAGE</div>
+  <textarea id="composeIn" placeholder="Type to Muse…"></textarea>
+  <div class="row">
+    <button id="composeCancel" class="btn">Cancel</button>
+    <button id="composeSend" class="btn primary">Send</button>
+  </div>
+</div>
+
+<!-- ───────── Menu overlay ───────── -->
+<div id="menu" class="overlay">
+  <div class="ovTitle">MENU</div>
+  <div id="menuList"></div>
+  <div style="font-size:9px;color:var(--faint);text-align:center;margin-top:4px">wheel to move · click to choose</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── Config ─────────────────────────────────────────────
+  var VERSION = '1.0.0';
+  var API_URL = 'https://openrouter.ai/api/v1/chat/completions';
+  var MODELS = [
+    { id: 'meta/muse-spark-1.3', label: 'Spark 1.3' },
+    { id: 'meta/muse-spark-1.3-contributor', label: 'Spark 1.3 Lite' }
+  ];
+  var SYSTEM_PROMPT =
+    'You are Muse, chatting with the user on a Rabbit r1, a tiny handheld device with a 2.9-inch screen ' +
+    'and a speaker. Replies are shown on screen and often read aloud. Answer directly and conversationally ' +
+    'in plain text: no markdown headings, tables, code blocks or bullet lists unless the user asks. ' +
+    'Keep answers to one to three short sentences unless more detail is genuinely needed.';
+  var MAX_HISTORY = 20;              // messages sent as context
+  var TIMEOUT_MS = 45000;
+  var MOCK = /[?&]mock=1/.test(location.search);
+
+  // ── Elements ───────────────────────────────────────────
+  var $ = function (id) { return document.getElementById(id); };
+  var chatScr = $('chat'), setupScr = $('setup'), log = $('log'), welcome = $('welcome'),
+      pill = $('pill'), compose = $('compose'), composeIn = $('composeIn'),
+      menu = $('menu'), menuList = $('menuList'), keyIn = $('keyIn'), setupMsg = $('setupMsg');
+
+  // ── State ──────────────────────────────────────────────
+  var apiKey = null;
+  var messages = [];                 // {role:'user'|'assistant', content}
+  var settings = { model: MODELS[0].id, voice: true };
+  var state = 'READY';
+  var listening = false, busy = false, speakTimer = null;
+  var menuItems = [], menuSel = 0;
+
+  // ── Storage helpers (r1 secure storage, else localStorage) ──
+  var hasCS = typeof window.creationStorage !== 'undefined';
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function loadKey() {
+    if (MOCK) return Promise.resolve('mock-key');
+    if (hasCS) {
+      return window.creationStorage.secure.getItem('openrouter_key')
+        .then(function (v) { return v ? atob(v) : null; })
+        .catch(function () { return lsGet('muse_key'); });
+    }
+    return Promise.resolve(lsGet('muse_key'));
+  }
+  function saveKey(k) {
+    if (hasCS) {
+      return window.creationStorage.secure.setItem('openrouter_key', btoa(k))
+        .catch(function () { lsSet('muse_key', k); });
+    }
+    lsSet('muse_key', k); return Promise.resolve();
+  }
+  function clearKey() {
+    lsDel('muse_key');
+    if (hasCS) return window.creationStorage.secure.removeItem('openrouter_key').catch(function () {});
+    return Promise.resolve();
+  }
+  function loadLocal() {
+    try { var s = JSON.parse(lsGet('muse_settings') || 'null'); if (s) { settings.model = s.model || settings.model; settings.voice = s.voice !== false; } } catch (e) {}
+    try { var m = JSON.parse(lsGet('muse_chat') || 'null'); if (Array.isArray(m)) messages = m; } catch (e) {}
+  }
+  function saveSettings() { lsSet('muse_settings', JSON.stringify(settings)); }
+  function saveChat() { lsSet('muse_chat', JSON.stringify(messages.slice(-40))); }
+
+  // ── UI helpers ─────────────────────────────────────────
+  function show(scr) { chatScr.classList.toggle('on', scr === 'chat'); setupScr.classList.toggle('on', scr === 'setup'); }
+  function setState(s) {
+    state = s;
+    pill.className = s;
+    pill.textContent = (s === 'READY' && !settings.voice) ? 'MUTED' : s;
+    document.body.classList.toggle('listening', s === 'LISTENING');
+  }
+  function esc(t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function fmt(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,6}\s*/gm, ''); }
+  function addBubble(role, text) {
+    welcome.style.display = 'none';
+    var d = document.createElement('div');
+    d.className = 'msg ' + role;
+    if (role === 'muse') d.innerHTML = fmt(text); else d.textContent = text;
+    log.appendChild(d);
+    toBottom();
+    return d;
+  }
+  function toBottom() { log.scrollTop = log.scrollHeight; }
+  function renderAll() {
+    Array.prototype.slice.call(log.querySelectorAll('.msg')).forEach(function (n) { n.remove(); });
+    welcome.style.display = messages.length ? 'none' : '';
+    messages.forEach(function (m) { addBubble(m.role === 'user' ? 'user' : 'muse', m.content); });
+  }
+  function modelLabel() {
+    for (var i = 0; i < MODELS.length; i++) if (MODELS[i].id === settings.model) return MODELS[i].label;
+    return settings.model;
+  }
+
+  // ── Speech output ──────────────────────────────────────
+  function plain(t) { return t.replace(/[*_#`>]/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1'); }
+  function stopSpeaking() {
+    clearTimeout(speakTimer);
+    if (window.speechSynthesis) try { window.speechSynthesis.cancel(); } catch (e) {}
+    if (state === 'SPEAKING') setState('READY');
+  }
+  function speak(text) {
+    if (!settings.voice) { setState('READY'); return; }
+    text = plain(text);
+    if (typeof PluginMessageHandler !== 'undefined') {
+      // r1's own voice, reading our text (no Rabbit LLM involved)
+      setState('SPEAKING');
+      PluginMessageHandler.postMessage(JSON.stringify({ message: text, useLLM: false, wantsR1Response: true }));
+      clearTimeout(speakTimer);
+      speakTimer = setTimeout(function () { if (state === 'SPEAKING') setState('READY'); }, Math.max(2000, text.length * 60));
+      return;
+    }
+    if (!window.speechSynthesis) { setState('READY'); return; }
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.05;
+    u.onstart = function () { setState('SPEAKING'); };
+    u.onend = u.onerror = function () { if (state === 'SPEAKING') setState('READY'); };
+    window.speechSynthesis.speak(u);
+  }
+
+  // ── Talk to Muse ───────────────────────────────────────
+  function callMuse(history) {
+    if (MOCK) {
+      return new Promise(function (res) {
+        setTimeout(function () {
+          var q = history[history.length - 1].content;
+          res('This is a **test reply** from mock mode. You said: "' + q + '". On your r1 this will be a real answer from Muse Spark.');
+        }, 900);
+      });
+    }
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctrl) ctrl.abort(); }, TIMEOUT_MS);
+    var body = {
+      model: settings.model,
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }].concat(history.slice(-MAX_HISTORY)),
+      max_tokens: 500
+    };
+    return fetch(API_URL, {
+      method: 'POST',
+      signal: ctrl ? ctrl.signal : undefined,
+      headers: {
+        'Authorization': 'Bearer ' + apiKey,
+        'Content-Type': 'application/json',
+        'X-Title': 'Muse Chat for r1'
+      },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      clearTimeout(to);
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) {
+          var e = new Error((data.error && data.error.message) || ('HTTP ' + r.status));
+          e.status = r.status; throw e;
+        }
+        var c = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (Array.isArray(c)) c = c.map(function (p) { return p.text || ''; }).join('');
+        if (!c || !String(c).trim()) throw new Error('Muse sent an empty reply. Try again.');
+        return String(c).trim();
+      });
+    }, function (err) {
+      clearTimeout(to);
+      throw new Error(err && err.name === 'AbortError' ? 'Muse took too long to answer.' : 'No connection. Check Wi-Fi.');
+    });
+  }
+
+  function send(text) {
+    text = (text || '').trim();
+    if (!text || busy) return;
+    stopSpeaking();
+    busy = true;
+    messages.push({ role: 'user', content: text });
+    saveChat();
+    addBubble('user', text);
+    var thinking = addBubble('muse', '');
+    thinking.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
+    setState('THINKING');
+
+    callMuse(messages).then(function (reply) {
+      thinking.innerHTML = fmt(reply);
+      messages.push({ role: 'assistant', content: reply });
+      saveChat();
+      busy = false;
+      toBottom();
+      speak(reply);
+    }).catch(function (err) {
+      thinking.remove();
+      messages.pop();                       // let the user retry the same question
+      saveChat();
+      busy = false;
+      var msg = err.message;
+      if (err.status === 401) msg = 'Your OpenRouter key was rejected. Open the menu → Change key.';
+      else if (err.status === 402) msg = 'Your OpenRouter account is out of credits. Add credits at openrouter.ai.';
+      else if (err.status === 429) msg = 'Too many requests. Wait a moment and try again.';
+      addBubble('err', msg);
+      setState('ERROR');
+      setTimeout(function () { if (state === 'ERROR') setState('READY'); }, 3000);
+    });
+  }
+
+  // ── Voice input (r1 native speech-to-text) ─────────────
+  window.onPluginMessage = function (data) {
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
+    if (!data || data.type !== 'sttEnded') return;
+    listening = false;
+    setState('READY');
+    var t = (data.transcript || '').trim();
+    if (t) send(t);
+  };
+  function overlayOpen() { return compose.classList.contains('on') || menu.classList.contains('on') || setupScr.classList.contains('on'); }
+
+  window.addEventListener('longPressStart', function () {
+    if (listening || busy || overlayOpen()) return;
+    stopSpeaking();
+    listening = true;
+    setState('LISTENING');
+    if (typeof CreationVoiceHandler !== 'undefined') CreationVoiceHandler.postMessage('start');
+  });
+  window.addEventListener('longPressEnd', function () {
+    if (!listening) return;
+    if (typeof CreationVoiceHandler !== 'undefined') {
+      CreationVoiceHandler.postMessage('stop');
+      // safety net in case no transcript ever arrives
+      setTimeout(function () { if (listening) { listening = false; setState('READY'); } }, 8000);
+    } else {
+      listening = false; setState('READY');
+      openCompose();                         // desktop: no mic bridge, fall back to typing
+    }
+  });
+
+  // ── Compose (keyboard) ─────────────────────────────────
+  function openCompose() { stopSpeaking(); composeIn.value = ''; compose.classList.add('on'); setTimeout(function () { composeIn.focus(); }, 50); }
+  function closeCompose() { composeIn.blur(); compose.classList.remove('on'); }
+  $('typeBtn').addEventListener('click', openCompose);
+  $('composeCancel').addEventListener('click', closeCompose);
+  $('composeSend').addEventListener('click', function () { var t = composeIn.value; closeCompose(); send(t); });
+  composeIn.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composeSend').click(); }
+  });
+
+  // ── Menu ───────────────────────────────────────────────
+  function buildMenu() {
+    menuItems = [
+      { label: 'New chat', act: function () { messages = []; saveChat(); renderAll(); closeMenu(); } },
+      { label: 'Voice replies', val: settings.voice ? 'On' : 'Off', act: function () { settings.voice = !settings.voice; saveSettings(); if (!settings.voice) stopSpeaking(); buildMenu(); setState(state); } },
+      { label: 'Model', val: modelLabel(), act: function () {
+          var i = 0; for (var k = 0; k < MODELS.length; k++) if (MODELS[k].id === settings.model) i = k;
+          settings.model = MODELS[(i + 1) % MODELS.length].id; saveSettings(); buildMenu(); } },
+      { label: 'Change key', act: function () { closeMenu(); clearKey().then(function () { apiKey = null; openSetup(); }); } },
+      { label: 'Close app', cls: 'danger', act: function () { if (typeof closeWebView !== 'undefined') closeWebView.postMessage(''); else closeMenu(); } },
+      { label: 'Back', act: closeMenu }
+    ];
+    menuList.innerHTML = '';
+    menuItems.forEach(function (it, i) {
+      var d = document.createElement('div');
+      d.className = 'item' + (i === menuSel ? ' sel' : '') + (it.cls ? ' ' + it.cls : '');
+      var l = document.createElement('span'); l.textContent = it.label; d.appendChild(l);
+      if (it.val) { var v = document.createElement('span'); v.className = 'val'; v.textContent = it.val; d.appendChild(v); }
+      d.addEventListener('click', function () { menuSel = i; it.act(); });
+      menuList.appendChild(d);
+    });
+    var selEl = menuList.children[menuSel];
+    if (selEl && selEl.scrollIntoView) selEl.scrollIntoView({ block: 'nearest' });
+  }
+  function openMenu() { stopSpeaking(); menuSel = 0; buildMenu(); menu.classList.add('on'); }
+  function closeMenu() { menu.classList.remove('on'); }
+  $('menuBtn').addEventListener('click', openMenu);
+
+  // ── Side button click & scroll wheel ───────────────────
+  window.addEventListener('sideClick', function () {
+    if (listening || setupScr.classList.contains('on') || compose.classList.contains('on')) return;
+    if (menu.classList.contains('on')) { menuItems[menuSel].act(); return; }
+    if (state === 'SPEAKING') { stopSpeaking(); return; }
+    openMenu();
+  });
+  function wheel(dir) {
+    if (menu.classList.contains('on')) {
+      menuSel = Math.max(0, Math.min(menuItems.length - 1, menuSel + dir)); buildMenu(); return;
+    }
+    if (compose.classList.contains('on') || setupScr.classList.contains('on')) return;
+    log.scrollTop += dir * 48;
+  }
+  window.addEventListener('scrollUp', function () { wheel(-1); });
+  window.addEventListener('scrollDown', function () { wheel(1); });
+
+  // Desktop testing: Space = hold to talk, Esc = side click, arrows = wheel
+  document.addEventListener('keydown', function (e) {
+    if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) return;
+    if (e.key === 'Escape') window.dispatchEvent(new Event('sideClick'));
+    else if (e.key === 'ArrowUp') window.dispatchEvent(new Event('scrollUp'));
+    else if (e.key === 'ArrowDown') window.dispatchEvent(new Event('scrollDown'));
+    else if (e.key === ' ' && !e.repeat) { e.preventDefault(); window.dispatchEvent(new Event('longPressStart')); }
+  });
+  document.addEventListener('keyup', function (e) {
+    if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) return;
+    if (e.key === ' ') window.dispatchEvent(new Event('longPressEnd'));
+  });
+
+  // ── Setup ──────────────────────────────────────────────
+  function openSetup() { keyIn.value = ''; setupMsg.textContent = ''; show('setup'); }
+  $('saveKey').addEventListener('click', function () {
+    var k = keyIn.value.replace(/\s+/g, '');
+    if (!/^sk-or-/.test(k) || k.length < 20) { setupMsg.textContent = 'That doesn’t look like an OpenRouter key (starts with sk-or-).'; return; }
+    keyIn.blur();
+    saveKey(k).then(function () { apiKey = k; show('chat'); setState('READY'); });
+  });
+
+  // ── Start ──────────────────────────────────────────────
+  loadLocal();
+  loadKey().then(function (k) {
+    apiKey = k;
+    renderAll();
+    if (apiKey) { show('chat'); setState('READY'); } else openSetup();
+  });
+  window.__museChat = { version: VERSION };
+})();
+</script>
+</body>
+</html>
